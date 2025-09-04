@@ -1,3 +1,37 @@
+<?php
+session_start();
+require_once './config.php';
+
+if (isset($_POST['login'])) {
+    $username = $_POST['username'] ?? '';
+    $password = $_POST['password'] ?? '';
+
+    $stmt = $Connector->prepare("SELECT * FROM users WHERE username = ?");
+    if ($stmt) {
+        $stmt->bind_param("s", $username);
+        if ($stmt->execute()) {
+            $result = $stmt->get_result();
+            if ($result && $result->num_rows > 0) {
+                $user = $result->fetch_assoc();
+                if (password_verify($password, $user['password'])) {
+                    $_SESSION['user_id'] = $user['id'];
+                    header("Location: index.php");
+                    exit;
+                } else {
+                    $loginError = "Invalid credentials";
+                }
+            } else {
+                $loginError = "User not found";
+            }
+        } else {
+            $loginError = "Login error";
+        }
+        $stmt->close();
+    } else {
+        $loginError = "Login error";
+    }
+}
+?>
 <!doctype html>
 <html lang="en">
 
@@ -28,33 +62,7 @@
             </form>
         </div>
 
-        <?php
-        session_start();
-        require_once './config.php';
-
-        if (isset($_POST['login'])) {
-            $username = $_POST['username'];
-            $password = $_POST['password'];
-
-            $stmt = $Connector->prepare("SELECT * FROM users WHERE username = ?");
-            $stmt->bind_param("s", $username);
-            $stmt->execute();
-            $result = $stmt->get_result();
-
-            if ($result->num_rows > 0) {
-                $user = $result->fetch_assoc();
-                if (password_verify($password, $user['password'])) {
-                    $_SESSION['user_id'] = $user['id'];
-                    header("Location: index.php");
-                } else {
-                    echo "<p class='text-red-500'>Invalid credentials</p>";
-                }
-            } else {
-                echo "<p class='text-red-500'>User not found</p>";
-            }
-            $stmt->close();
-        }
-        ?>
+        <?php if (!empty($loginError)) { echo "<p class='text-red-500'>" . htmlspecialchars($loginError) . "</p>"; } ?>
     </div>
 </body>
 </html>

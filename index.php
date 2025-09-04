@@ -1,3 +1,10 @@
+<?php
+session_start();
+if (!isset($_SESSION['user_id'])) {
+    header("Location: login.php");
+    exit;
+}
+?>
 <!doctype html>
 <html lang="en">
 
@@ -80,25 +87,42 @@
         // Control the pump
         if (isset($_POST['pump_on'])) {
             $stmt = $Connector->prepare("UPDATE water_pump SET status = 1 WHERE id = 1");
-            if ($stmt && $stmt->execute()) {
-                $feedback = "Pump turned on successfully!";
+            if ($stmt) {
+                if ($stmt->execute()) {
+                    $feedback = "Pump turned on successfully!";
+                } else {
+                    $feedback = "Error turning on the pump: " . $stmt->error;
+                }
+                $stmt->close();
             } else {
-                $feedback = "Error turning on the pump: " . $stmt->error;
+                $feedback = "Error preparing pump on statement: " . $Connector->error;
             }
-            $stmt->close();
         } elseif (isset($_POST['pump_off'])) {
             $stmt = $Connector->prepare("UPDATE water_pump SET status = 0 WHERE id = 1");
-            if ($stmt && $stmt->execute()) {
-                $feedback = "Pump turned off successfully!";
+            if ($stmt) {
+                if ($stmt->execute()) {
+                    $feedback = "Pump turned off successfully!";
+                } else {
+                    $feedback = "Error turning off the pump: " . $stmt->error;
+                }
+                $stmt->close();
             } else {
-                $feedback = "Error turning off the pump: " . $stmt->error;
+                $feedback = "Error preparing pump off statement: " . $Connector->error;
             }
-            $stmt->close();
         }
 
         // Fetch current settings
         $result = $Connector->query("SELECT * FROM water_pump WHERE id = 1");
-        $settings = $result->fetch_assoc();
+        $settings = $result ? $result->fetch_assoc() : null;
+
+        // Fetch existing feeding times
+        $existingFeedingTimes = [];
+        $timesResult = $Connector->query("SELECT feeding_time FROM feeding_times WHERE pump_id = 1 ORDER BY feeding_time");
+        if ($timesResult) {
+            while ($row = $timesResult->fetch_assoc()) {
+                $existingFeedingTimes[] = $row['feeding_time'];
+            }
+        }
         ?>
 
         <?php if ($feedback): ?>
@@ -111,16 +135,20 @@
             <form method="post">
                 <div class="mb-4">
                     <label class="block text-gray-700 text-sm font-bold mb-2" for="top_level">Top Water Level:</label>
-                    <input type="number" name="top_level" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                    <input type="number" name="top_level" value="<?php echo isset($settings['top_level']) ? htmlspecialchars($settings['top_level']) : ''; ?>" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
                 </div>
                 <div class="mb-4">
                     <label class="block text-gray-700 text-sm font-bold mb-2" for="bottom_level">Bottom Water Level:</label>
-                    <input type="number" name="bottom_level" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                    <input type="number" name="bottom_level" value="<?php echo isset($settings['bottom_level']) ? htmlspecialchars($settings['bottom_level']) : ''; ?>" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
                 </div>
                 <div class="mb-4">
                     <label class="block text-gray-700 text-sm font-bold mb-2" for="feeding_time">Feeding Times:</label>
                     <div id="feeding-times-container">
-                        <input type="time" name="feeding_time[]" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline mb-2">
+                        <?php if (!empty($existingFeedingTimes)) { foreach ($existingFeedingTimes as $time) { ?>
+                            <input type="time" name="feeding_time[]" value="<?php echo htmlspecialchars($time); ?>" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline mb-2">
+                        <?php } } else { ?>
+                            <input type="time" name="feeding_time[]" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline mb-2">
+                        <?php } ?>
                     </div>
                     <button type="button" id="add-feeding-time" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Add Another Feeding Time</button>
                 </div>
